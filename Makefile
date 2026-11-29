@@ -20,10 +20,11 @@ HTTPS_PORT      ?= 443
 PUID            ?= 10005
 PGID            ?= 10005
 RENOVATE_IMAGE  ?= renovate/renovate:latest
+BACKUP_CONFIG   ?= $(REPO_ROOT)/backup.config.json
 
 .DEFAULT_GOAL := help
 
-.PHONY: config validate-config pull proxy-network verify-env build build-multiarch up run stop down restart logs status ps verify-ports fix-permissions test renovate-validate renovate-dry-run help
+.PHONY: config validate-config pull proxy-network verify-env build build-multiarch up run stop down restart logs status ps verify-ports fix-permissions test backup-check backup-install backup-test renovate-validate renovate-dry-run help
 
 verify-env:
 	@if [ ! -f version.txt ]; then \
@@ -121,6 +122,18 @@ renovate-dry-run:
 		$(RENOVATE_IMAGE) \
 		renovate --platform=local --dry-run=lookup --onboarding=false --require-config=optional
 
+backup-check:
+	python3 scripts/backup.py --check --config "$(BACKUP_CONFIG)"
+
+backup-install:
+	python3 scripts/backup.py --config "$(BACKUP_CONFIG)" --write-config /etc/caddy-backup.json
+	install -m 0755 -o root -g root scripts/backup.py /usr/local/sbin/caddy-backup
+	install -m 0644 -o root -g root systemd/caddy-backup.service systemd/caddy-backup.timer /etc/systemd/system/
+	systemctl daemon-reload
+
+backup-test:
+	python3 scripts/test_backup.py
+
 help:
 	@echo "Caddy Reverse Proxy Build System"
 	@echo ""
@@ -136,6 +149,9 @@ help:
 	@echo "  make logs             Stream live Caddy logs"
 	@echo "  make status           View operational health and port bindings"
 	@echo "  make test             Query Caddy and validate the bundled Caddyfile"
+	@echo "  make backup-check     Preflight Caddy/NFS without stopping Caddy (sudo)"
+	@echo "  make backup-install   Install backup settings/script/units; does not enable timer (sudo)"
+	@echo "  make backup-test      Run isolated backup safety tests"
 	@echo "  make renovate-validate Validate renovate.json with Renovate"
 	@echo "  make renovate-dry-run  Run Renovate local lookup dry-run"
 

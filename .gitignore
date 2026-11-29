@@ -2,3 +2,5 @@ Caddyfile
 !Caddyfile.example
 
 .env
+backup.config.json
+__pycache__/

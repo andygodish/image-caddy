@@ -1,0 +1,9 @@
+{
+  "container": "caddy",
+  "data_volume": "image-caddy_caddy_data",
+  "config_volume": "image-caddy_caddy_config",
+  "source": "nas.example.net:/caddy-backups",
+  "destination": "/mnt/caddy-backups",
+  "staging": "/var/lib/caddy-backup",
+  "tls_host": "service.example.test"
+}
