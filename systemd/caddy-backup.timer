@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly Caddy backup at 03:15 local time
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+AccuracySec=1min
+Persistent=false
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

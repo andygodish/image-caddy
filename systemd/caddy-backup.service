@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up Caddy configuration and TLS state to NFS storage
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/caddy-backup --config /etc/caddy-backup.json
+# Transfer happens after Caddy restarts. Let a blocked hard-NFS transfer retain
+# the overlap lock rather than killing it and starting another backup.
+TimeoutStartSec=infinity
+TimeoutStopSec=infinity
+UMask=0077
+Nice=10
