@@ -1,3 +1,7 @@
+## 2.11.9-3 - 2026-12-20
+
+- [5dce1b2](https://github.com/andygodish/image-caddy/-/commit/5dce1b25ddae298b29c49260f63669e302825e2d) chore: add 30 day retention feature to backup script (#22)
+
 ## 2.11.9-2 - 2026-12-05
 
 - [173a69d](https://github.com/andygodish/image-caddy/-/commit/173a69d985bbb1f432c37957f3581edef52b5dfe) chore(deps): update ghcr.io/andygodish/caddy docker tag to v2.11.9-1 (#20)
