@@ -1,3 +1,7 @@
+## 2.11.9-2 - 2026-12-05
+
+- [173a69d](https://github.com/andygodish/image-caddy/-/commit/173a69d985bbb1f432c37957f3581edef52b5dfe) chore(deps): update ghcr.io/andygodish/caddy docker tag to v2.11.9-1 (#20)
+
 ## 2.11.9-1 - 2026-11-29
 
 - [30af8cf](https://github.com/andygodish/image-caddy/-/commit/30af8cf3fbc0f246ac7e6ff0623895dfa58e13a4) feat: backup/systemd scripts, initial setup (#19)
