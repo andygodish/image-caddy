@@ -24,7 +24,7 @@ BACKUP_CONFIG   ?= $(REPO_ROOT)/backup.config.json
 
 .DEFAULT_GOAL := help
 
-.PHONY: config validate-config pull proxy-network verify-env build build-multiarch up run stop down restart logs status ps verify-ports fix-permissions test backup-check backup-install backup-test renovate-validate renovate-dry-run help
+.PHONY: config validate-config pull proxy-network verify-env build build-multiarch up run stop down restart logs status ps verify-ports fix-permissions test backup-check backup-install backup-test backup-retention-dry-run renovate-validate renovate-dry-run help
 
 verify-env:
 	@if [ ! -f version.txt ]; then \
@@ -134,6 +134,9 @@ backup-install:
 backup-test:
 	python3 scripts/test_backup.py
 
+backup-retention-dry-run:
+	python3 scripts/backup.py --retention-dry-run --config "$(BACKUP_CONFIG)"
+
 help:
 	@echo "Caddy Reverse Proxy Build System"
 	@echo ""
@@ -152,6 +155,7 @@ help:
 	@echo "  make backup-check     Preflight Caddy/NFS without stopping Caddy (sudo)"
 	@echo "  make backup-install   Install backup settings/script/units; does not enable timer (sudo)"
 	@echo "  make backup-test      Run isolated backup safety tests"
+	@echo "  make backup-retention-dry-run  Preview completed sets exceeding 30 (sudo)"
 	@echo "  make renovate-validate Validate renovate.json with Renovate"
 	@echo "  make renovate-dry-run  Run Renovate local lookup dry-run"
 
