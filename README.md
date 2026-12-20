@@ -179,8 +179,27 @@ separately if required.
 Remote files are copied under a hidden `.partial` directory, fsynced and read
 back for checksum verification before the directory is renamed complete. Local
 staging is deleted only after successful publication; failed local sets and
-partial transfers are retained for investigation. No retention deletion or
-notifications are implemented. A hard-NFS stall can leave a job blocked while
+partial transfers are retained for investigation. After publication the job
+keeps the newest 30 recognized completed sets on this export for the configured
+pair of volumes and deletes older recognized sets. A backup or publication
+failure skips cleanup. Matching across source hostnames preserves history across
+host replacement; use a dedicated export and a single writer for this backup
+stream. Partial, malformed, foreign, unexpected and symlinked sets are excluded
+and left untouched. Recognition checks names, expected files, manifest fields
+and checksum-list format; it does not rehash historical backups. Verify archive
+checksums and exercise restoration separately. A cleanup failure marks the job
+failed even if the new backup has already been published.
+
+Preview the recognized count and candidates without stopping Caddy or deleting
+anything:
+
+```bash
+sudo make backup-retention-dry-run
+```
+
+An ensuing manual backup adds a set, so its actual deletion list can differ from
+the preview by one. Counted sets are recovery points, not days; a manual backup
+counts too. Notifications are not implemented. A hard-NFS stall can leave a job blocked while
 Caddy is already running; the overlap lock prevents another backup from piling
 up. Monitor stale jobs and storage consumption.
 
@@ -195,9 +214,8 @@ systemctl list-timers --all caddy-backup.timer --no-pager
 The supplied timer runs at **03:15 in the host's local timezone**, with no random
 delay and no catch-up run after missed events. Confirm or change the host timezone
 before enabling it. For a different schedule, use a systemd timer override that
-clears `OnCalendar=` before setting the replacement. Retention, alerting and the
-first live backup remain operator deployment steps, not claims made by passing
-the isolated tests.
+clears `OnCalendar=` before setting the replacement. Live retention testing and alerting remain operator deployment steps; isolated
+tests do not verify the deployed NAS or recovery sets.
 
 Inspect a chosen completed set with root permissions if its NAS directory is
 restricted:

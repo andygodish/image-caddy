@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -224,6 +225,72 @@ def publish(local, destination, expected_source):
     return final
 
 
+# Restrict retention to completed Caddy recovery sets on this export for the
+# configured pair of volumes. Hostnames may change when a host is rebuilt.
+KEEP_COMPLETED = 30
+SET_NAME = re.compile(r"^(\d{8}T\d{6}Z)-[a-z0-9_]{8}$")
+RECOVERY_FILES = {"config.tar.gz", "caddy-data.tar.gz", "caddy-config.tar.gz", "manifest.json", "SHA256SUMS"}
+CHECKED_FILES = RECOVERY_FILES - {"SHA256SUMS"}
+
+
+def is_completed_set(path, config):
+    match = SET_NAME.fullmatch(path.name)
+    if not match or path.is_symlink() or not path.is_dir():
+        return False
+    try:
+        datetime.datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ")
+        entries = list(path.iterdir())
+        if {entry.name for entry in entries} != RECOVERY_FILES:
+            return False
+        if any(entry.is_symlink() or not entry.is_file() for entry in entries):
+            return False
+        manifest = json.loads((path / "manifest.json").read_text())
+        if not isinstance(manifest, dict):
+            return False
+        source = manifest.get("backup_config")
+        if (not isinstance(source, dict) or manifest.get("schema_version") != 1
+                or manifest.get("created_utc") != match.group(1)
+                or not isinstance(manifest.get("hostname"), str) or not manifest["hostname"].strip()
+                or source.get("data_volume") != config.data_volume
+                or source.get("config_volume") != config.config_volume
+                or source.get("source") != config.source):
+            return False
+        lines = (path / "SHA256SUMS").read_text().splitlines()
+        checks = [re.fullmatch(r"[0-9a-f]{64}  ([a-zA-Z0-9.-]+)", line) for line in lines]
+        return (all(checks) and len(checks) == len(CHECKED_FILES)
+                and {check.group(1) for check in checks} == CHECKED_FILES)
+    except (OSError, ValueError, TypeError, UnicodeError):
+        return False
+
+
+def retention(config, *, published=None, dry_run=False):
+    destination = config.destination
+    check_mount(destination, config.source)
+    candidates = sorted((p for p in destination.iterdir() if is_completed_set(p, config)),
+                        key=lambda p: p.name, reverse=True)
+    print(f"Retention: {len(candidates)} recognized completed sets; keep {KEEP_COMPLETED}", flush=True)
+    if published is not None:
+        if published not in candidates:
+            raise RuntimeError("Published backup is not a recognized retention candidate")
+        if candidates[0].name[:16] > published.name[:16]:
+            raise RuntimeError("A backup is newer than the just-published set; refusing cleanup")
+        candidates.remove(published)
+        candidates.insert(0, published)
+    expired = candidates[KEEP_COMPLETED:]
+    for path in expired:
+        if dry_run:
+            print(f"Would delete: {path.name}", flush=True)
+            continue
+        check_mount(destination, config.source)
+        if not is_completed_set(path, config):
+            raise RuntimeError(f"Retention candidate changed; refusing deletion: {path.name}")
+        shutil.rmtree(path)
+        print(f"Deleted backup: {path.name}", flush=True)
+    if not expired:
+        print("Retention: no completed sets to delete", flush=True)
+    return len(candidates), len(expired)
+
+
 def backup(config, state, volumes, ca):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     local = Path(tempfile.mkdtemp(prefix=stamp + "-", dir=config.staging))
@@ -259,16 +326,21 @@ def backup(config, state, volumes, ca):
     final = publish(local, config.destination, config.source)
     shutil.rmtree(local)
     print(f"Backup complete and NAS checksums verified: {final}", flush=True)
+    retention(config, published=final)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Preflight without stopping Caddy")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="Preflight without stopping Caddy")
+    modes.add_argument("--retention-dry-run", action="store_true", help="List completed sets that exceed the retention count without deleting or stopping Caddy")
     parser.add_argument("--config", type=Path, default=Path("/etc/caddy-backup.json"))
     parser.add_argument("--write-config", type=Path, help="Install settings snapshot only")
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error("Run with sudo")
+    if args.write_config and (args.check or args.retention_dry_run):
+        parser.error("--write-config cannot be combined with a check mode")
     os.umask(0o077)
     config = load_config(args.config)
     if args.write_config:
@@ -279,6 +351,9 @@ def main():
     config.staging.chmod(0o700)
     with (config.staging / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.retention_dry_run:
+            retention(config, dry_run=True)
+            return
         state, volumes, ca = preflight(config)
         check_proxy(config, state, ca)
         print("Preflight passed; Caddy is still running", flush=True)
